@@ -138,6 +138,8 @@ def index():
         
         selection_id = request.form.get("load_selection")
 
+        print(selection_id)
+
         if selection_id:
             conn = sqlite3.connect("app.db")
             cursor = conn.cursor()
@@ -148,12 +150,17 @@ def index():
             """, (selection_id, user_id))
 
             row = cursor.fetchone()
+
+            print(row)
+
             conn.close()
 
             if row:
                 dfSaveLoad = pd.read_json(StringIO(row[0]), orient="records")
 
-                session["data"] = dfSaveLoad.to_json(orient="records")
+                print("SaveLoad", dfSaveLoad)
+
+                session["loaded_data"] = dfSaveLoad.to_json(orient="records")
 
         df = None
         dfAdd = None
@@ -228,10 +235,14 @@ def index():
             selected_indices = [int(i) for i in selected_indices]
             df = df.iloc[selected_indices]
 
+            print("indices selected:", df.index)
+
             print(df)
-        if "saved_selection" in request.form and df is not None:
+        if "save_selection" in request.form and df is not None:
             user_id = session.get("user_id")
-            name = request.form.get("selection_name", "My Selection")
+            name = request.form.get("selection_name")
+
+            print("not none")
 
             if user_id:
                 json_data = df.to_json(orient="records")
@@ -244,7 +255,7 @@ def index():
                 print("JSON Data:", json_data)
 
                 cursor.execute("""
-                    INSERT INTO saved_selections (user_id, data)
+                    INSERT INTO saved_selections (user_id, name, data)
                     VALUES (? , ? , ?)
                 """, (user_id, name, json_data))
 
@@ -259,6 +270,8 @@ def index():
                 message = "Selection saved"
         
         #loading user specific saved data
+        if "load_selection" in request.form:
+            df = pd.read_json(StringIO(session["loaded_data"]), orient="records")
         #dfUser = pd.read_json(StringIO(rows[0][2]), orient="records")
 
 
@@ -288,6 +301,8 @@ def index():
             chart_html = fig.to_html(full_html=False)
 
             data = df.to_dict(orient="records")
+
+            print(df)
 
 
     return render_template("frontend.html",

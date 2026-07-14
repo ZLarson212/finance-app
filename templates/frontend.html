@@ -23,6 +23,38 @@
 
     <h3>Load Saved Selection</h3>
     <form method="post">
+        
+        {% if data %}
+
+            <table border="1">
+                <tr>
+                    <th>Select</th>
+                    <th>Value</th>
+                </tr>
+
+                {% for row in data %}
+                <tr>
+                    <td>
+                        <input type="checkbox" name="selected_rows" value="{{ loop.index0 }}">
+                    </td>
+                    <td>{{ row.Ticker }}</td>
+                    <td>{{ row.Fund }}</td>
+                </tr>
+                {% endfor %}
+            </table>
+
+            <button type="submit">Generate Chart</button>
+
+
+        {% endif %}
+
+        <button type="submit" name="save_selection" value="true">Save Selection</button>
+
+        <input type="text" name="selection_name" placeholder="Name your selection">
+    </form>
+
+    <form method="post">
+        
         <select name="load_selection">
             <option value="">-- Select a saved set --</option>
 
@@ -51,35 +83,13 @@
 
         <button type="submit">Generate</button>
 
-        <button type="submit" name="save_selection" value="true">Save Selection</button>
+        
 
-        <input type="text" name="selection_name" placeholder="Name your selection">
-
-    </form>
-
-{% if data %}
-    <form method="post">
-        <table border="1">
-            <tr>
-                <th>Select</th>
-                <th>Value</th>
-            </tr>
-
-            {% for row in data %}
-            <tr>
-                <td>
-                    <input type="checkbox" name="selected_rows" value="{{ loop.index0 }}">
-                </td>
-                <td>{{ row.Ticker }}</td>
-                <td>{{ row.Fund }}</td>
-            </tr>
-            {% endfor %}
-        </table>
-
-        <button type="submit">Generate Chart</button>
+        
 
     </form>
-{% endif %}
+
+
 
     {% if stats %}
         <h2>Statistics</h2>
