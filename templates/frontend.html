@@ -55,7 +55,7 @@
 
     <form method="post">
         
-        <select name="load_selection">
+        <select name="selection_id">
             <option value="">-- Select a saved set --</option>
 
             {% for s in saved_selections %}
@@ -63,7 +63,8 @@
             {% endfor %}
         </select>
 
-        <button type="submit">Load</button>
+        <button type="submit" name="action" value="load">Load</button>
+        <button type="submit" name="action" value="delete" onclick="return confirm('Delete this saved selection?');">Delete</button>
     </form>
 
     <form method="post" enctype="multipart/form-data">

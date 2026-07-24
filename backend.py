@@ -136,11 +136,12 @@ def index():
 
     if request.method == "POST":
         
-        selection_id = request.form.get("load_selection")
+        selection_id = request.form.get("selection_id")
+        action = request.form.get("action")
 
         print(selection_id)
 
-        if selection_id:
+        if action == "load":
             conn = sqlite3.connect("app.db")
             cursor = conn.cursor()
 
@@ -161,6 +162,37 @@ def index():
                 print("SaveLoad", dfSaveLoad)
 
                 session["loaded_data"] = dfSaveLoad.to_json(orient="records")
+
+        elif action == "delete":
+            conn = sqlite3.connect("app.db")
+            cursor = conn.cursor()
+
+            cursor.execute("""
+                DELETE FROM saved_selections
+                WHERE id = ? AND user_id = ?
+            """, (selection_id, user_id))
+
+            # row = cursor.fetchone()
+
+            cursor.execute("""
+                           SELECT id, name
+                           FROM saved_selections
+                           WHERE user_id = ?
+                           """, (user_id,))
+            
+            saved_selections = cursor.fetchall()
+
+
+            conn.commit()
+            conn.close()
+
+            # if row:
+            #     dfSaveLoad = pd.read_json(StringIO(row[0]), orient="records")
+
+            #     print("SaveLoad", dfSaveLoad)
+
+            #     session["loaded_data"] = dfSaveLoad.to_json(orient="records")
+
 
         df = None
         dfAdd = None
@@ -261,6 +293,14 @@ def index():
 
                 print("Selection saved")
 
+                cursor.execute("""
+                    SELECT id, name
+                    FROM saved_selections
+                    WHERE user_id = ?
+                    """, (user_id,))
+            
+                saved_selections = cursor.fetchall()
+
                 conn.commit()
 
                 print("Committed")
@@ -270,7 +310,7 @@ def index():
                 message = "Selection saved"
         
         #loading user specific saved data
-        if "load_selection" in request.form:
+        if "selection_id" in request.form:
             df = pd.read_json(StringIO(session["loaded_data"]), orient="records")
         #dfUser = pd.read_json(StringIO(rows[0][2]), orient="records")
 
@@ -317,4 +357,3 @@ if __name__ == "__main__":
 
 
 
-        
