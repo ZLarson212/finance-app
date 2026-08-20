@@ -1,3 +1,5 @@
+from turtle import pos
+
 from flask import Flask, render_template, request, session, redirect, url_for
 import pandas as pd
 import os
@@ -7,6 +9,7 @@ import time
 from io import StringIO
 import sqlite3
 import numpy as np
+import yfinance as yf
 
 UPLOAD_FOLDER = "uploads"
 
@@ -138,7 +141,7 @@ def index():
         
         selection_id = request.form.get("load_selection")
 
-        print(selection_id)
+        # print(selection_id)
 
         if selection_id:
             conn = sqlite3.connect("app.db")
@@ -151,14 +154,12 @@ def index():
 
             row = cursor.fetchone()
 
-            print(row)
+            # print(row)
 
             conn.close()
 
             if row:
                 dfSaveLoad = pd.read_json(StringIO(row[0]), orient="records")
-
-                print("SaveLoad", dfSaveLoad)
 
                 session["loaded_data"] = dfSaveLoad.to_json(orient="records")
 
@@ -175,10 +176,10 @@ def index():
             tickers = [str(x) for x in tickers.split(",")]
 
             price = request.form.get("price")
-            price = [int(x) for x in price.split(",")]
+            price = [float(x) for x in price.split(",")]
 
             shares = request.form.get("shares")
-            shares = [int(x) for x in shares.split(",")]
+            shares = [float(x) for x in shares.split(",")]
 
             fund = request.form.get("fund")
             fund = [str(x) for x in fund.split(",")]
@@ -235,14 +236,9 @@ def index():
             selected_indices = [int(i) for i in selected_indices]
             df = df.iloc[selected_indices]
 
-            print("indices selected:", df.index)
-
-            print(df)
         if "save_selection" in request.form and df is not None:
             user_id = session.get("user_id")
             name = request.form.get("selection_name")
-
-            print("not none")
 
             if user_id:
                 json_data = df.to_json(orient="records")
@@ -250,21 +246,14 @@ def index():
                 conn = sqlite3.connect("app.db")
                 cursor = conn.cursor()
 
-                print("Saving selection...")
-                print("User ID:", user_id)
-                print("JSON Data:", json_data)
-
                 cursor.execute("""
                     INSERT INTO saved_selections (user_id, name, data)
                     VALUES (? , ? , ?)
                 """, (user_id, name, json_data))
 
-                print("Selection saved")
+                # print("Selection saved")
 
                 conn.commit()
-
-                print("Committed")
-
                 conn.close()
 
                 message = "Selection saved"
@@ -282,10 +271,37 @@ def index():
         if df is not None and not df.empty:
             # df['Spot'] = df['Price']*(3/df.index) #placeholder for live price
             # df['Change'] = df['Spot']/df['Price'] #color
-            df['Change'] = df.index/3 #color
-            df['Value'] = df['Change']*df['Cap'] #size
+            # df['Change'] = df.index/3 #color
+            
 
             #this is where the yfinance logic should go
+            ticks = df['Ticker'].tolist()
+            ticks = yf.Tickers(ticks)
+            current_prices = {ticker: round(ticks.tickers[ticker].history(period="1d")["Close"].iloc[-1], 2) for ticker in ticks.tickers}
+            
+            
+            change = ((df['Ticker'].map(current_prices)-df['Buy Price']) / df['Buy Price'])
+            df['Change'] = round(change*100, 2)
+
+            neg = [c for c in change if c < 0]
+            neg_fit = [round(n/2,2) + 0.5 for n in neg] if neg else []
+
+            pos = [c for c in change if c >= 0]
+            pos_norm = [((p) / (max(pos))) for p in pos] if len(pos)>1 else []
+            pos_fit = [round(p/2,2) + 0.5 for p in pos_norm] if pos else []
+
+            change_norm = sorted(neg_fit+pos_fit)
+
+            df = df.sort_values(by='Change', ascending=True).reset_index(drop=True)
+            df['Color'] = change_norm
+
+
+
+            
+
+            change_pct = 1+((df['Ticker'].map(current_prices)-df['Buy Price']) / df['Buy Price'])
+            df['ChangePct'] = change_pct
+            df['Value'] = df['ChangePct']*df['Cap'] #size
 
             #Generate stats
             stats = {
@@ -293,16 +309,19 @@ def index():
                 "Count" : len(df)
             }
 
-            fig = px.sunburst(df, path=['Fund','Ticker'], values='Cap', names='Ticker',
-                              color=df['Change'],
+            fig = px.sunburst(df, path=['Fund','Ticker'], values='Value', names='Ticker',
+                              color=df['Color'],
                               color_continuous_scale=[[0,'red'],[0.5,'white'],[1,'green']],
-                              color_continuous_midpoint=1)
+                              color_continuous_midpoint=0.5,
+                              hover_data=['Change'],
+                              custom_data=['Change'])
+            fig.update_traces(texttemplate="%{label}<br>%{customdata[0]}%",textinfo="text")
             
             chart_html = fig.to_html(full_html=False)
 
             data = df.to_dict(orient="records")
 
-            print(df)
+            # print(df)
 
 
     return render_template("frontend.html",
