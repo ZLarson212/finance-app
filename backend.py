@@ -1,5 +1,3 @@
-from turtle import pos
-
 from flask import Flask, render_template, request, session, redirect, url_for
 import pandas as pd
 import os
