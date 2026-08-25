@@ -137,11 +137,12 @@ def index():
 
     if request.method == "POST":
         
-        selection_id = request.form.get("load_selection")
+        selection_id = request.form.get("selection_id")
+        action = request.form.get("action")
 
-        # print(selection_id)
+        print(selection_id)
 
-        if selection_id:
+        if action == "load":
             conn = sqlite3.connect("app.db")
             cursor = conn.cursor()
 
@@ -160,6 +161,40 @@ def index():
                 dfSaveLoad = pd.read_json(StringIO(row[0]), orient="records")
 
                 session["loaded_data"] = dfSaveLoad.to_json(orient="records")
+
+        elif action == "delete":
+            conn = sqlite3.connect("app.db")
+            cursor = conn.cursor()
+
+            cursor.execute("""
+                DELETE FROM saved_selections
+                WHERE id = ? AND user_id = ?
+            """, (selection_id, user_id))
+
+            # row = cursor.fetchone()
+            conn.commit()
+
+            # cursor.execute("""
+            #                SELECT id, name
+            #                FROM saved_selections
+            #                WHERE user_id = ?
+            #                """, (user_id,))
+            
+            # saved_selections = cursor.fetchall()
+
+
+
+            conn.close()
+
+            return(redirect(url_for("index")))
+
+            # if row:
+            #     dfSaveLoad = pd.read_json(StringIO(row[0]), orient="records")
+
+            #     print("SaveLoad", dfSaveLoad)
+
+            #     session["loaded_data"] = dfSaveLoad.to_json(orient="records")
+
 
         df = None
         dfAdd = None
@@ -231,8 +266,11 @@ def index():
 
         selected_indices = request.form.getlist("selected_rows")
         if selected_indices and df is not None:
-            selected_indices = [int(i) for i in selected_indices]
-            df = df.iloc[selected_indices]
+            # selected_indices = [int(i) for i in selected_indices]
+            # df = df.iloc[selected_indices]
+
+            selected_indices = [i for i in selected_indices]
+            df = df[df['Ticker'].isin(selected_indices)]
 
         if "save_selection" in request.form and df is not None:
             user_id = session.get("user_id")
@@ -251,13 +289,21 @@ def index():
 
                 # print("Selection saved")
 
+                cursor.execute("""
+                    SELECT id, name
+                    FROM saved_selections
+                    WHERE user_id = ?
+                    """, (user_id,))
+            
+                saved_selections = cursor.fetchall()
+
                 conn.commit()
                 conn.close()
 
                 message = "Selection saved"
         
         #loading user specific saved data
-        if "load_selection" in request.form:
+        if "selection_id" in request.form:
             df = pd.read_json(StringIO(session["loaded_data"]), orient="records")
         #dfUser = pd.read_json(StringIO(rows[0][2]), orient="records")
 
@@ -270,7 +316,7 @@ def index():
             # df['Spot'] = df['Price']*(3/df.index) #placeholder for live price
             # df['Change'] = df['Spot']/df['Price'] #color
             # df['Change'] = df.index/3 #color
-            
+            # print(df)
 
             #this is where the yfinance logic should go
             ticks = df['Ticker'].tolist()
@@ -285,13 +331,16 @@ def index():
             neg_fit = [round(n/2,2) + 0.5 for n in neg] if neg else []
 
             pos = [c for c in change if c >= 0]
-            pos_norm = [((p) / (max(pos))) for p in pos] if len(pos)>1 else []
+            pos_norm = [((p) / (max(pos))) for p in pos] if len(pos)>0 else []
             pos_fit = [round(p/2,2) + 0.5 for p in pos_norm] if pos else []
 
             change_norm = sorted(neg_fit+pos_fit)
 
             df = df.sort_values(by='Change', ascending=True).reset_index(drop=True)
+
             df['Color'] = change_norm
+
+            # print(df)
 
 
 
@@ -303,7 +352,7 @@ def index():
 
             #Generate stats
             stats = {
-                "Portfolio" : df['Cap'].sum(),
+                "Portfolio" : df['Cap'].sum().round(2),
                 "Count" : len(df)
             }
 
@@ -334,4 +383,3 @@ if __name__ == "__main__":
 
 
 
-        
