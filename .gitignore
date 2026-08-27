@@ -2,3 +2,4 @@ uploads/*
 !uploads/.gitkeep
 scribble.txt
 app.db
+test.py
