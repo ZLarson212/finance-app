@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+
+    ports:
+      - "5001:5000"
+
+    env_file:
+      - .env
+    
+    volumes:
+      - ./app.db:/app/app.db
+      - ./uploads:/app/uploads
+    
+    restart: unless-stopped

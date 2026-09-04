@@ -5,14 +5,17 @@ import plotly.express as px
 import plotly.graph_objects as go
 import time
 from io import StringIO
+from dotenv import load_dotenv
 import sqlite3
 import numpy as np
 import yfinance as yf
 
+load_dotenv()
+
 UPLOAD_FOLDER = "uploads"
 
 app = Flask(__name__)
-app.secret_key = "secretkeyy"
+app.secret_key = os.getenv("FLASK_SECRET_KEY")
 
 #Persistent Database ---------------------------------------------------
 def init_db():
@@ -262,6 +265,12 @@ def index():
         if df is not None:
             df = df.reset_index(drop=True)
 
+        # conn = sqlite3.connect("app.db")
+
+        # df.to_sql(name="saved_data", con=conn, if_exists="replace", index=False)
+
+        # conn.close()
+
         session["data"] = df.to_json(orient="records")
 
         selected_indices = request.form.getlist("selected_rows")
@@ -379,13 +388,13 @@ def index():
                            saved_selections=saved_selections)
     
 if __name__ == "__main__":
-    app.run(debug=True)
+    # app.run(debug=True)
 
 
-    # app.run(
-    #     host="0.0.0.0",
-    #     port=5000,
-    #     debug=True
-    # )
+    app.run(
+        host="0.0.0.0",
+        port=5000,
+        debug=True
+    )
 
 

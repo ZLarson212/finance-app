@@ -3,3 +3,8 @@ __pycache__/
 .git/
 .vscode/
 venv/
+.env
+.gitignore
+README.md
+scribble.txt
+test.py
