@@ -3,3 +3,4 @@ uploads/*
 scribble.txt
 app.db
 test.py
+.env
