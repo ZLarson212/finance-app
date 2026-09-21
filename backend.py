@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, session, redirect, url_for
+from flask import Flask, render_template, request, session, redirect, url_for, flash
 import pandas as pd
 import os
 import plotly.express as px
@@ -7,10 +7,32 @@ import time
 from io import StringIO
 from dotenv import load_dotenv
 import sqlite3
+from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
+from bson import ObjectId
+import certifi
 import numpy as np
 import yfinance as yf
 
 load_dotenv()
+
+client = MongoClient(os.getenv("mongo_URI"), tlsCAFile=certifi.where())
+
+db = client.finapp_db
+
+try:
+    client.admin.command("ping")
+    print("We are Mongo")
+except Exception as e:
+    print("We are not mongo - ", e)
+
+users_collection = db.users
+saved_selections_collection = db.saved_selections
+user_portfolio_collection = db.user_portfolio
+
+users_collection.create_index("username", unique=True)
+saved_selections_collection.create_index([("user_id", 1), ("name", 1)], unique=True)
+user_portfolio_collection.create_index("user_id", unique=True)
 
 UPLOAD_FOLDER = "uploads"
 
@@ -53,21 +75,32 @@ def register():
         username = request.form.get("username")
         password = request.form.get("password")
 
-        conn = sqlite3.connect("app.db")
-        cursor = conn.cursor()
+        # conn = sqlite3.connect("app.db")
+        # cursor = conn.cursor()
+
+        # try:
+        #     cursor.execute("""
+        #         INSERT INTO users (username, password)
+        #         VALUES (?,?)
+        #     """, (username, password))
+
+        #     conn.commit()
+        #     conn.close()
+
+        #     return redirect(url_for("login"))
+        
+        # except sqlite3.IntegrityError:
+        #     return "Username already exists"
 
         try:
-            cursor.execute("""
-                INSERT INTO users (username, password)
-                VALUES (?,?)
-            """, (username, password))
-
-            conn.commit()
-            conn.close()
+            users_collection.insert_one({
+                "username": username,
+                "password": password
+            })
 
             return redirect(url_for("login"))
         
-        except sqlite3.IntegrityError:
+        except DuplicateKeyError:
             return "Username already exists"
     
     return render_template("register.html")
@@ -79,22 +112,35 @@ def login():
         username = request.form["username"]
         password = request.form["password"]
 
-        conn = sqlite3.connect("app.db")
-        cursor = conn.cursor()
+        # conn = sqlite3.connect("app.db")
+        # cursor = conn.cursor()
 
-        cursor.execute("""
-            SELECT id FROM users
-            WHERE username = ? AND password = ?
-        """, (username, password))
+        # cursor.execute("""
+        #     SELECT id FROM users
+        #     WHERE username = ? AND password = ?
+        # """, (username, password))
 
-        user = cursor.fetchone()
-        conn.close()
+        # user = cursor.fetchone()
+        # conn.close()
+
+        # if user:
+        #     session["user_id"] = user[0]
+        #     return redirect("/")
+        # else:
+        #     return "Invalid login"
+
+        user = users_collection.find_one({
+            "username": username,
+            "password": password
+        })
 
         if user:
-            session["user_id"] = user[0]
+            session["user_id"] = str(user["_id"])
+            session["username"] = user["username"]
             return redirect("/")
         else:
-            return "Invalid login"
+            flash("Invalid username or password")
+            return redirect("/register")
     
     return render_template("login.html")
 
@@ -113,20 +159,29 @@ def index():
         return redirect("/register")
 
     user_id = session.get("user_id")
-    saved_selections = []
+    # saved_selections = []
 
     if user_id:
-        conn = sqlite3.connect("app.db")
-        cursor = conn.cursor()
+        # conn = sqlite3.connect("app.db")
+        # cursor = conn.cursor()
 
-        cursor.execute("""
-            SELECT id, name FROM saved_selections
-            WHERE user_id = ?
-            """, (user_id,))
+        # cursor.execute("""
+        #     SELECT id, name FROM saved_selections
+        #     WHERE user_id = ?
+        #     """, (user_id,))
         
-        saved_selections = cursor.fetchall()
+        # saved_selections = cursor.fetchall()
 
-        conn.close()
+        # conn.close()
+
+        saved_selections = list(
+            saved_selections_collection.find(
+                {"user_id": user_id},
+                {"name": 1}
+            )
+        )
+
+        # print(saved_selections)
     
     chart_html = None
     stats = None
@@ -135,59 +190,76 @@ def index():
     dfUser = None
     message = None
 
-    if "data" in session:
-        df_saved = pd.read_json(StringIO(session["data"]), orient="records")
+    # if "data" in session:
+    #     df_saved = pd.read_json(StringIO(session["data"]), orient="records")
+
+    if user_portfolio_collection.find_one({"user_id": user_id}) is not None:
+        df_saved = pd.DataFrame(user_portfolio_collection.find_one({"user_id": user_id})["data"])
+        # session["data"] = dfUser.to_json(orient="records")
+        # df_saved = dfUser
 
     if request.method == "POST":
         
         selection_id = request.form.get("selection_id")
         action = request.form.get("action")
 
-        print(selection_id)
+        # print(selection_id)
 
         if action == "load":
-            conn = sqlite3.connect("app.db")
-            cursor = conn.cursor()
-
-            cursor.execute("""
-                SELECT data FROM saved_selections
-                WHERE id = ? AND user_id = ?
-            """, (selection_id, user_id))
-
-            row = cursor.fetchone()
-
-            # print(row)
-
-            conn.close()
-
-            if row:
-                dfSaveLoad = pd.read_json(StringIO(row[0]), orient="records")
-
-                session["loaded_data"] = dfSaveLoad.to_json(orient="records")
-
-        elif action == "delete":
-            conn = sqlite3.connect("app.db")
-            cursor = conn.cursor()
-
-            cursor.execute("""
-                DELETE FROM saved_selections
-                WHERE id = ? AND user_id = ?
-            """, (selection_id, user_id))
-
-            # row = cursor.fetchone()
-            conn.commit()
+            # conn = sqlite3.connect("app.db")
+            # cursor = conn.cursor()
 
             # cursor.execute("""
-            #                SELECT id, name
-            #                FROM saved_selections
-            #                WHERE user_id = ?
-            #                """, (user_id,))
+            #     SELECT data FROM saved_selections
+            #     WHERE id = ? AND user_id = ?
+            # """, (selection_id, user_id))
+
+            # row = cursor.fetchone()
+
+            # # print(row)
+
+            # conn.close()
+
+            row = saved_selections_collection.find_one({
+                "user_id": user_id,
+                "name": selection_id
+            })
+
+
+
+            if row:
+                dfSaveLoad = pd.DataFrame.from_dict(row["data"])
+
+                # session["loaded_data"] = dfSaveLoad.to_json(orient="records")
+
+        elif action == "delete":
+            # conn = sqlite3.connect("app.db")
+            # cursor = conn.cursor()
+
+            # cursor.execute("""
+            #     DELETE FROM saved_selections
+            #     WHERE id = ? AND user_id = ?
+            # """, (selection_id, user_id))
+
+            # # row = cursor.fetchone()
+            # conn.commit()
+
+            # # cursor.execute("""
+            # #                SELECT id, name
+            # #                FROM saved_selections
+            # #                WHERE user_id = ?
+            # #                """, (user_id,))
             
-            # saved_selections = cursor.fetchall()
+            # # saved_selections = cursor.fetchall()
 
 
 
-            conn.close()
+            # conn.close()
+
+            saved_selections_collection.delete_one({
+                "user_id": user_id,
+                "name": selection_id
+            })
 
             return(redirect(url_for("index")))
 
@@ -202,6 +274,7 @@ def index():
         df = None
         dfAdd = None
         dfUpload = None
+        data_dict = None
 
         #Upload file
         file = request.files.get("file")
@@ -222,14 +295,14 @@ def index():
 
             #Create Dataframe
             dfAdd = pd.DataFrame(data={"Ticker":tickers, "Buy Price":price, "Shares":shares, "Fund":fund})
-            dfAdd["Cap"] = dfAdd["Buy Price"]*dfAdd["Shares"]
+
 
         if file and file.filename != "":
             filepath = os.path.join(UPLOAD_FOLDER, file.filename)
             file.save(filepath)
 
             if file.filename.endswith(".csv"):
-                dfUpload = pd.read_csv(filepath)
+                dfUpload = pd.read_csv(filepath, names=["Ticker", "Buy Price", "Shares", "Fund"], header=None)
 
             elif file.filename.endswith(".xlsx"):
                 dfUpload = pd.read_excel(filepath)
@@ -265,6 +338,17 @@ def index():
         if df is not None:
             df = df.reset_index(drop=True)
 
+        df["Cap"] = df["Buy Price"]*df["Shares"]
+
+
+        #this has to be enhanced to assimilate new data but for now will just save the initial file
+        if df_saved is None:
+            data_dict = df.to_dict(orient="records")
+            user_portfolio_collection.insert_one({
+                "user_id": user_id,
+                "data": data_dict
+            })
+
         # conn = sqlite3.connect("app.db")
 
         # df.to_sql(name="saved_data", con=conn, if_exists="replace", index=False)
@@ -286,40 +370,47 @@ def index():
             name = request.form.get("selection_name")
 
             if user_id:
-                json_data = df.to_json(orient="records")
+                json_data = df.to_dict(orient="records")
 
-                conn = sqlite3.connect("app.db")
-                cursor = conn.cursor()
+                saved_selections_collection.insert_one({
+                    "user_id": user_id,
+                    "name": name,
+                    "data": json_data
+                })
 
-                cursor.execute("""
-                    INSERT INTO saved_selections (user_id, name, data)
-                    VALUES (? , ? , ?)
-                """, (user_id, name, json_data))
+                # conn = sqlite3.connect("app.db")
+                # cursor = conn.cursor()
 
-                # print("Selection saved")
+                # cursor.execute("""
+                #     INSERT INTO saved_selections (user_id, name, data)
+                #     VALUES (? , ? , ?)
+                # """, (user_id, name, json_data))
 
-                cursor.execute("""
-                    SELECT id, name
-                    FROM saved_selections
-                    WHERE user_id = ?
-                    """, (user_id,))
+                # # print("Selection saved")
+
+                # cursor.execute("""
+                #     SELECT id, name
+                #     FROM saved_selections
+                #     WHERE user_id = ?
+                #     """, (user_id,))
             
-                saved_selections = cursor.fetchall()
+                # saved_selections = cursor.fetchall()
 
-                conn.commit()
-                conn.close()
+                # conn.commit()
+                # conn.close()
 
                 message = "Selection saved"
         
         #loading user specific saved data
         if "selection_id" in request.form:
-            df = pd.read_json(StringIO(session["loaded_data"]), orient="records")
+            df = dfSaveLoad
         #dfUser = pd.read_json(StringIO(rows[0][2]), orient="records")
 
 
         if "reset" in request.form:
             session.pop("data", None)
             df = None
+
 
         if df is not None and not df.empty:
             # df['Spot'] = df['Price']*(3/df.index) #placeholder for live price
@@ -393,7 +484,7 @@ if __name__ == "__main__":
 
     app.run(
         host="0.0.0.0",
-        port=5000,
+        port=5002,
         debug=True
     )
 

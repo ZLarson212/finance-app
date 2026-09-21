@@ -35,7 +35,6 @@
                 {% for row in data %}
                 <tr>
                     <td>
-                        <!-- <input type="checkbox" name="selected_rows" value="{{ loop.index0 }}"> -->
                         <input type="checkbox" name="selected_rows" value="{{ row['Ticker'] }}">
                     </td>
                     <td>{{ row.Ticker }}</td>
@@ -60,7 +59,7 @@
             <option value="">-- Select a saved set --</option>
 
             {% for s in saved_selections %}
-                <option value="{{ s[0] }}">{{ s[1] }}</option>
+                <option value="{{ s['name'] }}">{{ s['name'] }}</option>
             {% endfor %}
         </select>
 
